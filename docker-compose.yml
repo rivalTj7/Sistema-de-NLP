@@ -1,0 +1,130 @@
+version: '3.8'
+
+services:
+  # PostgreSQL con pgvector para embeddings
+  db:
+    image: ankane/pgvector:latest
+    container_name: cococys_db
+    environment:
+      POSTGRES_DB: cococys
+      POSTGRES_USER: cococys_user
+      POSTGRES_PASSWORD: cococys_pass_2024
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cococys_user -d cococys"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - cococys_network
+
+  # Redis para cola de mensajes y caché
+  redis:
+    image: redis:7-alpine
+    container_name: cococys_redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - cococys_network
+
+  # API REST con Flask
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: cococys_api
+    environment:
+      - DATABASE_URL=postgresql://cococys_user:cococys_pass_2024@db:5432/cococys
+      - REDIS_URL=redis://redis:6379/0
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECRET_KEY=${SECRET_KEY:-dev_secret_key_change_in_production}
+      - FLASK_ENV=production
+      - UPLOAD_FOLDER=/app/data/uploads
+      - OUTPUT_FOLDER=/app/data/outputs
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data/uploads:/app/data/uploads
+      - ./data/outputs:/app/data/outputs
+      - ./shared:/app/shared
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - cococys_network
+
+  # Workers Celery para procesamiento asíncrono
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: cococys_worker
+    environment:
+      - DATABASE_URL=postgresql://cococys_user:cococys_pass_2024@db:5432/cococys
+      - REDIS_URL=redis://redis:6379/0
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - UPLOAD_FOLDER=/app/data/uploads
+      - OUTPUT_FOLDER=/app/data/outputs
+      - MODEL_CACHE=/app/data/models
+    volumes:
+      - ./data/uploads:/app/data/uploads
+      - ./data/outputs:/app/data/outputs
+      - ./data/models:/app/data/models
+      - ./shared:/app/shared
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+    networks:
+      - cococys_network
+
+  # Frontend simple (opcional)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: cococys_frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - cococys_network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  cococys_network:
+    driver: bridge

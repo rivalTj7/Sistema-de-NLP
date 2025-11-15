@@ -1,0 +1,36 @@
+# Celery y Redis
+celery==5.3.4
+redis==5.0.1
+
+# Base de datos
+psycopg2-binary==2.9.9
+SQLAlchemy==2.0.23
+pgvector==0.2.4
+
+# Procesamiento de documentos
+pdfplumber==0.10.3
+python-docx==1.1.0
+pytesseract==0.3.10
+Pillow==10.1.0
+pdf2image==1.16.3
+
+# NLP
+spacy==3.7.2
+sentence-transformers==2.2.2
+torch==2.1.1
+numpy==1.26.2
+
+# LLM
+google-generativeai==0.3.1
+
+# Generación de reportes
+reportlab==4.0.7
+Jinja2==3.1.2
+weasyprint==60.1
+
+# Utilidades
+python-dotenv==1.0.0
+python-magic==0.4.27
+
+# Logs
+python-json-logger==2.0.7
