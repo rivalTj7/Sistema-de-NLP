@@ -105,14 +105,17 @@ services:
     networks:
       - cococys_network
 
-  # Frontend simple (opcional)
+  # Frontend (Next.js)
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: cococys_frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000
+      - NODE_ENV=production
     ports:
-      - "8080:80"
+      - "8080:3000"
     depends_on:
       - api
     restart: unless-stopped

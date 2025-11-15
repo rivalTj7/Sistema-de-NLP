@@ -1,5 +1,7 @@
-# Stage 1: Build de Next.js
-FROM node:18-alpine AS builder
+# =======================================
+# Stage 1: Dependencias
+# =======================================
+FROM node:18-alpine AS deps
 
 WORKDIR /app
 
@@ -7,56 +9,63 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 
 # Instalar dependencias
-RUN npm ci --only=production || npm install
+RUN npm ci
 
-# Copiar código fuente
+# =======================================
+# Stage 2: Builder
+# =======================================
+FROM node:18-alpine AS builder
+
+WORKDIR /app
+
+# Copiar dependencias instaladas
+COPY --from=deps /app/node_modules ./node_modules
+
+# Copiar todo el código fuente
 COPY . .
 
-# Build de Next.js
+# Variables de entorno para build
 ENV NEXT_TELEMETRY_DISABLED 1
+ENV NODE_ENV production
+
+# Build de Next.js (genera .next/standalone)
 RUN npm run build
 
-# Stage 2: Servidor de producción con Nginx
-FROM nginx:alpine
+# =======================================
+# Stage 3: Runner (producción)
+# =======================================
+FROM node:18-alpine AS runner
 
-# Copiar build de Next.js
-COPY --from=builder /app/.next /usr/share/nginx/html/_next
-COPY --from=builder /app/public /usr/share/nginx/html
-COPY --from=builder /app/out /usr/share/nginx/html 2>/dev/null || true
+WORKDIR /app
 
-# Configuración de Nginx para SPA
-RUN echo 'server { \
-    listen 80; \
-    server_name localhost; \
-    root /usr/share/nginx/html; \
-    index index.html; \
-    \
-    location / { \
-        try_files $uri $uri/ /index.html; \
-    } \
-    \
-    location /_next/static { \
-        alias /usr/share/nginx/html/_next/static; \
-        expires 1y; \
-        access_log off; \
-    } \
-    \
-    location /api { \
-        proxy_pass http://api:5000; \
-        proxy_http_version 1.1; \
-        proxy_set_header Upgrade $http_upgrade; \
-        proxy_set_header Connection "upgrade"; \
-        proxy_set_header Host $host; \
-        proxy_set_header X-Real-IP $remote_addr; \
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; \
-        proxy_set_header X-Forwarded-Proto $scheme; \
-    } \
-}' > /etc/nginx/conf.d/default.conf
+# Crear usuario no-root
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
+
+# Variables de entorno
+ENV NODE_ENV production
+ENV NEXT_TELEMETRY_DISABLED 1
+ENV PORT 3000
+
+# Copiar archivos necesarios del build standalone
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+
+# Crear carpeta public si existe (opcional)
+COPY --from=builder /app/public ./public 2>/dev/null || true
+
+# Cambiar permisos
+RUN chown -R nextjs:nodejs /app
+
+# Cambiar a usuario no-root
+USER nextjs
+
+# Exponer puerto
+EXPOSE 3000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost/ || exit 1
+    CMD node -e "require('http').get('http://localhost:3000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})" || exit 1
 
-EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]
+# Comando para iniciar
+CMD ["node", "server.js"]
