@@ -20,8 +20,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiar código de la aplicación
 COPY . /app/
 
-# Copiar módulo compartido
-COPY ../shared /app/shared
+# Nota: el módulo shared se monta como volumen en docker-compose.yml
 
 # Crear directorios de datos
 RUN mkdir -p /app/data/uploads /app/data/outputs /app/logs

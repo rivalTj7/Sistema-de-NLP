@@ -134,7 +134,7 @@ def update_criterion(criterion_id):
         return jsonify({'error': 'Failed to update criterion', 'message': str(e)}), 500
 
 
-@admin_bp.route('/criteria/<int:criterion_id>', methods='DELETE'])
+@admin_bp.route('/criteria/<int:criterion_id>', methods=['DELETE'])
 @admin_required
 def delete_criterion(criterion_id):
     """Eliminar criterio (solo admin)"""

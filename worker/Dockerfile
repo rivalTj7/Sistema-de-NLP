@@ -40,8 +40,7 @@ RUN python -m spacy download es_core_news_lg
 # Copiar código del worker
 COPY . /app/worker/
 
-# Copiar módulo compartido
-COPY ../shared /app/shared
+# Nota: el módulo shared se monta como volumen en docker-compose.yml
 
 # Crear directorios de datos
 RUN mkdir -p /app/data/uploads /app/data/outputs /app/data/models /app/logs
